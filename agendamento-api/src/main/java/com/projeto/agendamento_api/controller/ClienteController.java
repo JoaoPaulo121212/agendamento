@@ -2,6 +2,8 @@ package com.projeto.agendamento_api.controller;
 
 import com.projeto.agendamento_api.model.Cliente;
 import com.projeto.agendamento_api.repository.ClienteRepository;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -15,7 +17,8 @@ public class ClienteController {
     }
 
     @PostMapping
-    public Cliente salvar(@RequestBody Cliente cliente) {
+    @ResponseStatus(HttpStatus.CREATED)
+    public Cliente salvar(@RequestBody @Valid Cliente cliente) {
         return repository.save(cliente);
     }
 }

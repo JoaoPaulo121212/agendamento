@@ -1,87 +1,84 @@
 # 📅 Agendamento API
 
-API REST desenvolvida para gestão de agendamentos de serviços (ex: barbearias, manicures), com foco em relacionamentos de banco de dados e integração com calendários digitais.
+API REST para gestão de agendamentos de serviços (ex.: barbearias, manicures), com foco em relacionamentos de banco de dados e integração com calendários digitais.
 
-## 🚀 Tecnologias Utilizadas
+## 🚀 Tecnologias
 
 - **Java 17**
-- **Spring Boot 3** (Web, Data JPA)
-- **PostgreSQL** (Container Docker)
-- **Lombok** (Produtividade)
-- **Swagger / OpenAPI 3** (Documentação viva)
-- **Geração de Arquivos (.ics)**: Integração nativa com Google Calendar, Outlook e Apple Calendar.
+- **Spring Boot 4.0.2** (Web MVC, Data JPA, Validation)
+- **PostgreSQL** (container Docker)
+- **Lombok**
+- **Swagger / OpenAPI 3** (springdoc)
+- **JUnit 5, Mockito, MockMvc e H2** nos testes
+- **Arquivo `.ics`**: compatível com Google Calendar, Outlook e Apple Calendar
 
 ## ⚙️ Funcionalidades
 
-- **Cadastro de Clientes**: Persistência de dados cadastrais.
-- **Agendamento de Serviços**: Relacionamento `OneToMany` (Um cliente possui vários agendamentos).
-- **Validação de Regras**: Verificação de existência do cliente antes do agendamento.
-- **Exportação para Agenda**: Endpoint exclusivo que gera um arquivo `.ics` para o usuário salvar o compromisso no celular ou computador.
+- **Cadastro de clientes** (`nome` obrigatório).
+- **Agendamento de serviços**: relação `OneToMany` (um cliente tem vários agendamentos).
+- **Validação de entrada** (Bean Validation): data e hora obrigatórias e futuras, `idCliente` obrigatório, observação com até 200 caracteres. Dados inválidos retornam `400`.
+- **Regra de negócio**: o cliente precisa existir, senão retorna `404`.
+- **Exportação para agenda**: gera um arquivo `.ics` no formato do RFC 5545 (datas válidas, quebras de linha CRLF e escape de `,` e `;` no texto).
 
-## 🛠️ Como Rodar o Projeto
+## 🛠️ Como rodar
 
 ### Pré-requisitos
 - Java 17+
-- Docker (para o banco de dados)
+- Docker (para o banco)
 
-### Passo 1: Subir o Banco de Dados
-Execute o comando abaixo no terminal para criar o container do PostgreSQL:
-
+### 1. Defina a senha do banco (nada de senha no repositório)
 ```bash
-docker run --name agendamento-db -e POSTGRES_PASSWORD=senha_secreta -e POSTGRES_DB=agendamento -p 5432:5432 -d postgres
+export DB_PASSWORD=escolha_uma_senha
 ```
-Passo 2: Rodar a Aplicação
-No terminal, dentro da pasta do projeto:
+Variáveis opcionais: `DB_URL` (padrão `jdbc:postgresql://localhost:5432/agendamento`), `DB_USERNAME` (padrão `postgres`) e `SHOW_SQL` (padrão `false`).
+
+### 2. Suba o PostgreSQL
 ```bash
+docker run --name agendamento-db -e POSTGRES_PASSWORD=$DB_PASSWORD -e POSTGRES_DB=agendamento -p 5432:5432 -d postgres
+```
+
+### 3. Rode a aplicação
+```bash
+cd agendamento-api
 ./mvnw spring-boot:run
 ```
-Passo 3: Acessar a Documentação
-Com o servidor rodando, acesse o Swagger para testar os endpoints:
-👉 http://localhost:8080/swagger-ui/index.html
 
-(Nota: Se a porta 8080 estiver ocupada, verifique se a aplicação subiu na 8081)
+### 4. Documentação interativa
+http://localhost:8080/swagger-ui/index.html
 
-🧪 Testando os Endpoints
-1. Criar Cliente
-POST /clientes
+## 🧪 Testes
 
-```JSON
-
-{
-  "nome": "João Silva",
-  "telefone": "11 99999-8888"
-}
+```bash
+cd agendamento-api
+./mvnw test
 ```
-2. Criar Agendamento
-POST /agendamentos
-(Certifique-se de usar o ID de um cliente existente)
-```JSON
-{
-  "dataHora": "2026-12-25T14:00:00",
-  "observacao": "Corte de Cabelo",
-  "idCliente": 1
-}
+
+Os testes não precisam de PostgreSQL (usam H2 em memória) e cobrem:
+- regras do service (cliente inexistente, agendamento criado e associado ao cliente);
+- geração do `.ics` (formato das datas, CRLF e escape de caracteres);
+- validação do DTO;
+- fluxo completo via HTTP: criar cliente, agendar, exportar `.ics`, respostas `400` e `404`.
+
+## 🔌 Endpoints
+
+| Método | Rota | Descrição | Respostas |
+|---|---|---|---|
+| POST | `/clientes` | Cadastra um cliente | `201`, `400` |
+| POST | `/agendamentos` | Cria um agendamento | `201`, `400`, `404` |
+| GET | `/agendamentos/{id}/exportar` | Baixa o `.ics` do agendamento | `200`, `404` |
+
+Exemplo de cliente:
+```json
+{ "nome": "João Silva", "telefone": "11 99999-8888" }
 ```
-3. Baixar Calendário (Diferencial) 🌟
-GET /agendamentos/{id}/exportar
 
-Acesse este endpoint pelo navegador ou Swagger.
+Exemplo de agendamento (a data precisa estar no futuro e o `idCliente` deve existir):
+```json
+{ "dataHora": "2026-12-25T14:00:00", "observacao": "Corte de cabelo", "idCliente": 1 }
+```
 
-O sistema fará o download automático de um arquivo agendamento.ics.
+## 📂 Estrutura
 
-Ao abrir, ele será reconhecido pela agenda do seu sistema operacional.
+Arquitetura em camadas: `controller` (REST), `service` (regras de negócio e geração do `.ics`), `repository` (Spring Data JPA), `model` (entidades) e `dto` (records).
 
-📂 Estrutura do Projeto
-O projeto segue a arquitetura em camadas:
-
-Controller: Camada REST.
-
-Service: Regras de negócio e geração do arquivo .ics.
-
-Repository: Interface com o banco de dados (Spring Data JPA).
-
-Model: Entidades JPA (@Entity).
-
-DTO: Objetos de transferência de dados (Records).
-
-Desenvolvido para fins de estudo em Java e Spring Boot.
+Projeto desenvolvido para estudo de Java e Spring Boot.

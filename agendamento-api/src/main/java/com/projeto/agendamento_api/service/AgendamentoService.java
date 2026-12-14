@@ -8,11 +8,19 @@ import com.projeto.agendamento_api.repository.ClienteRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 
 @Service
 public class AgendamentoService {
+
+    // Formato de data do iCalendar (RFC 5545): horário local "flutuante" e horário UTC com sufixo Z
+    private static final DateTimeFormatter ICS_LOCAL = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss");
+    private static final DateTimeFormatter ICS_UTC = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'");
+    private static final String CRLF = "\r\n"; // o padrão exige CRLF entre as linhas
 
     private final AgendamentoRepository agendamentoRepository;
     private final ClienteRepository clienteRepository;
@@ -23,39 +31,49 @@ public class AgendamentoService {
     }
 
     public void criarAgendamento(AgendamentoDTO dto) {
-        // 1. Busca o cliente pelo ID. Se não achar, erro 404.
         Cliente cliente = clienteRepository.findById(dto.idCliente())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cliente não encontrado"));
 
-        // 2. Cria o objeto de agendamento
         Agendamento agendamento = new Agendamento();
         agendamento.setDataHora(dto.dataHora());
         agendamento.setObservacao(dto.observacao());
-        agendamento.setCliente(cliente); // Associa o cliente recuperado
+        agendamento.setCliente(cliente);
 
-        // 3. Salva
         agendamentoRepository.save(agendamento);
     }
 
     public byte[] gerarArquivoIcs(Long id) {
-        // 1. Busca o agendamento
         Agendamento agendamento = agendamentoRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Agendamento não encontrado"));
 
-        // 2. Monta o texto no padrão VCALENDAR (Formato universal de agenda)
-        String conteudo = "BEGIN:VCALENDAR\n" +
-                "VERSION:2.0\n" +
-                "PRODID:-//Seu Portfolio//Agendamento//PT\n" +
-                "BEGIN:VEVENT\n" +
-                "UID:" + agendamento.getId() + "\n" +
-                "DTSTAMP:" + LocalDateTime.now().toString().replace("-", "").replace(":", "").split("\\.")[0] + "Z\n" +
-                "DTSTART:" + agendamento.getDataHora().toString().replace("-", "").replace(":", "") + "\n" +
-                "SUMMARY:" + agendamento.getObservacao() + " - Cliente: " + agendamento.getCliente().getNome() + "\n" +
-                "DESCRIPTION:Agendamento confirmado via API.\n" +
-                "END:VEVENT\n" +
-                "END:VCALENDAR";
+        return montarIcs(agendamento, Instant.now()).getBytes(StandardCharsets.UTF_8);
+    }
 
-        // 3. Retorna como bytes (arquivo)
-        return conteudo.getBytes(StandardCharsets.UTF_8);
+    // Separado do acesso ao banco para ser testado sem Spring (o "agora" entra como parametro)
+    static String montarIcs(Agendamento agendamento, Instant agora) {
+        String resumo = agendamento.getObservacao() + " - Cliente: " + agendamento.getCliente().getNome();
+
+        return String.join(CRLF,
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:-//Agendamento API//PT",
+                "BEGIN:VEVENT",
+                "UID:" + agendamento.getId() + "@agendamento-api",
+                "DTSTAMP:" + ICS_UTC.format(agora.atZone(ZoneOffset.UTC)),
+                "DTSTART:" + ICS_LOCAL.format(agendamento.getDataHora()),
+                "SUMMARY:" + escaparTexto(resumo),
+                "DESCRIPTION:Agendamento confirmado via API.",
+                "END:VEVENT",
+                "END:VCALENDAR") + CRLF;
+    }
+
+    // Em campos de texto do iCalendar, \ ; , e quebra de linha precisam de escape
+    static String escaparTexto(String texto) {
+        return texto
+                .replace("\\", "\\\\")
+                .replace(";", "\\;")
+                .replace(",", "\\,")
+                .replace("\r\n", "\\n")
+                .replace("\n", "\\n");
     }
 }

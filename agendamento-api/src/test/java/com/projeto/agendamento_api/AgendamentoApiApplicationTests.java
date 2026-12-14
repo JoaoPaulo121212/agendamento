@@ -9,5 +9,4 @@ class AgendamentoApiApplicationTests {
 	@Test
 	void contextLoads() {
 	}
-
 }

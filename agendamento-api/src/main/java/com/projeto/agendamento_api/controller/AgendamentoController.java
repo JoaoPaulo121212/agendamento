@@ -2,6 +2,8 @@ package com.projeto.agendamento_api.controller;
 
 import com.projeto.agendamento_api.dto.AgendamentoDTO;
 import com.projeto.agendamento_api.service.AgendamentoService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -18,7 +20,8 @@ public class AgendamentoController {
     }
 
     @PostMapping
-    public void agendar(@RequestBody AgendamentoDTO dto) {
+    @ResponseStatus(HttpStatus.CREATED)
+    public void agendar(@RequestBody @Valid AgendamentoDTO dto) {
         service.criarAgendamento(dto);
     }
     
